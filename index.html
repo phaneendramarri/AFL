@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AES Tool — Bootstrap 5</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<!-- ✅ Bootstrap Icons (Free) -->
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+<style>
+  body {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(circle at 20% 30%, #e9f1ff 0%, #f7fbff 100%);
+  }
+  .card {
+    max-width: 500px;
+    width: 100%;
+    backdrop-filter: blur(15px);
+    border: 1px solid rgba(255,255,255,0.2);
+  }
+  .form-switch .form-check-input {
+    width: 3em;
+    height: 1.5em;
+    cursor: pointer;
+  }
+  .form-switch .form-check-label {
+    font-weight: 600;
+  }
+  .btn-gradient {
+    background: linear-gradient(90deg, #0072ff, #00c6ff);
+    border: none;
+    color: white;
+    font-weight: 600;
+  }
+  pre {
+    background-color: rgba(255,255,255,0.9);
+    border-radius: .5rem;
+    padding: 10px;
+    min-height: 40px;
+    word-break: break-word;
+  }
+  .btn-copy {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+</style>
+</head>
+<body>
+<div class="card shadow-lg p-4">
+  <h3 class="text-center fw-bold mb-2 text-primary">AES Encryption Tool</h3>
+  <p class="text-center text-muted mb-4">Switch between Encrypt & Decrypt</p>
+
+  <!-- Toggle Switch -->
+  <div class="form-check form-switch d-flex justify-content-center mb-4">
+    <input class="form-check-input" type="checkbox" id="modeSwitch">
+    <label class="form-check-label ms-2" for="modeSwitch" id="modeLabel">🔒 Encrypt Mode</label>
+  </div>
+
+  <div id="form">
+    <div class="mb-3">
+      <label class="form-label" id="mainLabel">Plain Text</label>
+      <textarea id="text" class="form-control" rows="3" placeholder="Enter your text..."></textarea>
+    </div>
+    <div class="mb-3">
+      <label class="form-label">Passphrase</label>
+      <input type="text" id="passphrase" class="form-control" placeholder="Enter passphrase">
+    </div>
+    <button class="btn btn-gradient w-100 mb-3" id="actionBtn">Encrypt</button>
+
+    <div class="mb-2">
+      <label class="form-label">Output</label>
+      <div class="position-relative">
+        <pre id="output"></pre>
+        <button class="btn btn-sm btn-primary position-absolute top-0 end-0 m-2 btn-copy" id="copyBtn" title="Copy">
+          <i class="bi bi-clipboard"></i> 
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let mode = "encrypt";
+const modeSwitch = document.getElementById("modeSwitch");
+const modeLabel = document.getElementById("modeLabel");
+const actionBtn = document.getElementById("actionBtn");
+const mainLabel = document.getElementById("mainLabel");
+const textArea = document.getElementById("text");
+const output = document.getElementById("output");
+const copyBtn = document.getElementById("copyBtn");
+const copyIcon = copyBtn.querySelector("i");
+
+modeSwitch.addEventListener("change", () => {
+  mode = modeSwitch.checked ? "decrypt" : "encrypt";
+  if (mode === "encrypt") {
+    modeLabel.textContent = "🔒 Encrypt Mode";
+    mainLabel.textContent = "Plain Text";
+    textArea.placeholder = "Enter your text...";
+    actionBtn.textContent = "Encrypt";
+  } else {
+    modeLabel.textContent = "🔓 Decrypt Mode";
+    mainLabel.textContent = "Encrypted Text (Base64)";
+    textArea.placeholder = "Paste encrypted text...";
+    actionBtn.textContent = "Decrypt";
+  }
+  output.textContent = "";
+});
+
+copyBtn.addEventListener("click", () => {
+  if (output.textContent.trim()) {
+    navigator.clipboard.writeText(output.textContent);
+    copyBtn.innerHTML = `<i class="bi bi-check-lg"></i> Copied!`;
+    setTimeout(() => copyBtn.innerHTML = `<i class="bi bi-clipboard"></i> Copy`, 1500);
+  }
+});
+
+async function encryptAesJava(plainText, passPhrase) {
+  const salt = new TextEncoder().encode("00000000000000000000000000000000");
+  const iv = new Uint8Array(16);
+  const keyMaterial = await crypto.subtle.importKey(
+    "raw", new TextEncoder().encode(passPhrase), "PBKDF2", false, ["deriveKey"]
+  );
+  const key = await crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt, iterations: 65536, hash: "SHA-1" },
+    keyMaterial, { name: "AES-CBC", length: 256 }, false, ["encrypt"]
+  );
+  const enc = await crypto.subtle.encrypt({ name: "AES-CBC", iv }, key, new TextEncoder().encode(plainText));
+  return btoa(String.fromCharCode(...new Uint8Array(enc)));
+}
+
+async function decryptAesJava(encryptedB64, passPhrase) {
+  const salt = new TextEncoder().encode("00000000000000000000000000000000");
+  const iv = new Uint8Array(16);
+  const keyMaterial = await crypto.subtle.importKey(
+    "raw", new TextEncoder().encode(passPhrase), "PBKDF2", false, ["deriveKey"]
+  );
+  const key = await crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt, iterations: 65536, hash: "SHA-1" },
+    keyMaterial, { name: "AES-CBC", length: 256 }, false, ["decrypt"]
+  );
+  const decrypted = await crypto.subtle.decrypt(
+    { name: "AES-CBC", iv },
+    key,
+    Uint8Array.from(atob(encryptedB64), c => c.charCodeAt(0))
+  );
+  return new TextDecoder().decode(decrypted);
+}
+
+actionBtn.addEventListener("click", async () => {
+  const text = textArea.value.trim();
+  const pass = document.getElementById("passphrase").value.trim();
+  output.textContent = "";
+  try {
+    if (!text || !pass) throw new Error("Both fields are required.");
+    output.textContent = mode === "encrypt"
+      ? await encryptAesJava(text, pass)
+      : await decryptAesJava(text, pass);
+  } catch (e) {
+    output.textContent = "Error: " + e.message;
+  }
+});
+</script>
+</body>
+</html>
